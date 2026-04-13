@@ -3,5 +3,4 @@ streamlit-image-coordinates
 pandas
 numpy
 Pillow
-streamlit-drawable-canvas
 matplotlib
