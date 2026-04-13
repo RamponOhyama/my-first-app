@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>🏀 シュートトラッカー</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* ── Navigation ── */
+    nav {
+      background: #1e293b;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      border-bottom: 1px solid #334155;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    nav button {
+      background: #334155;
+      color: #94a3b8;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    nav button.active { background: #3b82f6; color: white; }
+    .nav-game-label {
+      font-size: 12px;
+      color: #4ade80;
+      white-space: nowrap;
+      margin-left: 4px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      background: #22c55e;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 4px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── Layout ── */
+    main {
+      padding: 16px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    h1 { font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+    h2 { font-size: 13px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 10px; }
+
+    /* ── Card ── */
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    /* ── Form ── */
+    input, select {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #f1f5f9;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 15px;
+      margin-bottom: 8px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: #3b82f6; }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .btn:active { opacity: .75; }
+    .btn-primary  { background: #3b82f6; color: white; }
+    .btn-success  { background: #16a34a; color: white; }
+    .btn-danger   { background: #dc2626; color: white; }
+    .btn-ghost    { background: #334155; color: #94a3b8; }
+    .btn-sm       { padding: 6px 12px; font-size: 13px; }
+    .btn-full     { width: 100%; }
+
+    /* ── Flex helpers ── */
+    .row  { display: flex; gap: 8px; align-items: center; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; }
+
+    /* ── List items ── */
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #0f172a;
+      font-size: 14px;
+    }
+    .list-item:last-child { border-bottom: none; }
+
+    /* ── Canvas ── */
+    #court-canvas {
+      display: block;
+      margin: 0 auto;
+      border-radius: 8px;
+      cursor: crosshair;
+      touch-action: none;
+      max-width: 100%;
+    }
+
+    /* ── Shot form ── */
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .result-btn {
+      padding: 16px;
+      font-size: 20px;
+      font-weight: 700;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color .1s;
+    }
+    .result-btn.make { background: #14532d; color: #4ade80; }
+    .result-btn.make.on { border-color: #4ade80; }
+    .result-btn.miss { background: #450a0a; color: #f87171; }
+    .result-btn.miss.on { border-color: #f87171; }
+
+    .q-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .q-btn {
+      flex: 1;
+      padding: 8px 0;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #334155;
+      color: #94a3b8;
+    }
+    .q-btn.on { background: #3b82f6; color: white; }
+
+    /* ── Shot log ── */
+    details { margin-bottom: 8px; }
+    details summary {
+      cursor: pointer;
+      padding: 8px 10px;
+      background: #0f172a;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      list-style: none;
+      user-select: none;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 4px;
+      border-bottom: 1px solid #1e293b;
+      font-size: 13px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-make { background: #14532d; color: #4ade80; }
+    .badge-miss { background: #450a0a; color: #f87171; }
+
+    /* ── Summary table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { text-align: left; padding: 8px 6px; color: #64748b; border-bottom: 1px solid #334155; font-size: 12px; }
+    td { padding: 8px 6px; border-bottom: 1px solid #1e293b; }
+
+    /* ── Alert ── */
+    .alert {
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #1e3a5f;
+      color: #93c5fd;
+      font-size: 14px;
+    }
+
+    /* ── Loading ── */
+    .loading { color: #475569; font-size: 14px; padding: 8px 0; }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ================================================================
+// CONFIG  ← Supabaseの認証情報をここに入力
+// ================================================================
+const SUPABASE_URL      = 'https://bhgplggnfuhwekyprvlz.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJoZ3BsZ2duZnVod2VreXBydmx6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwODkyNDUsImV4cCI6MjA5MTY2NTI0NX0.vkgNO0VoM2PgASpTp3PSQl6HLYNTm4OIxxqUd29YtL8';
+
+// ================================================================
+// CLIENT
+// ================================================================
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ================================================================
+// ZONE CLASSIFICATION (ported from zone.py)
+// ================================================================
+const ZONES = [
+  { name: 'PAINT',           poly: [[.38,.05],[.62,.05],[.62,.38],[.38,.38]] },
+  { name: 'MIDRANGE',        poly: [[.18,0],[.82,0],[.88,.44],[.75,.75],[.25,.75],[.12,.44]] },
+  { name: '3PT_CORNER',      poly: [[0,.44],[.12,.44],[.12,.94],[0,.94]] },
+  { name: '3PT_CORNER',      poly: [[.88,.44],[1,.44],[1,.94],[.88,.94]] },
+  { name: '3PT_ABOVE_BREAK', poly: [[0,0],[1,0],[1,.44],[.88,.44],[.74,.2],[.26,.2],[.12,.44],[0,.44]] },
+];
+
+function pip(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+function classifyPoint(rx, ry) {
+  for (const z of ZONES) if (pip(rx, ry, z.poly)) return z.name;
+  return 'UNKNOWN';
+}
+
+// ================================================================
+// STATE
+// ================================================================
+const S = {
+  page: 'setup',
+  teams: [], players: [], games: [], shots: [],
+  team: null, game: null,
+  pending: null,       // { rx, ry }  relative coords 0-1
+  selResult: null,     // 'MAKE' | 'MISS'
+  selQuarter: 1,
+  channel: null,
+};
+
+let courtImg = null;
+
+// ================================================================
+// DB
+// ================================================================
+const q = {
+  teams:   () => db.from('teams').select('*').order('created_at'),
+  players: id => db.from('players').select('*').eq('team_id', id).order('number'),
+  games:   id => db.from('games').select('*').eq('team_id', id).order('date', { ascending: false }),
+  shots:   id => db.from('shots').select('*, players(id,number,name)').eq('game_id', id).order('created_at'),
+};
+
+async function insertTeam(name)                         { return db.from('teams').insert({ name }).select().single(); }
+async function insertPlayer(team_id, number, name)      { return db.from('players').insert({ team_id, number, name }).select().single(); }
+async function insertGame(team_id, date, opponent)      { return db.from('games').insert({ team_id, date, opponent }).select().single(); }
+async function insertShot(game_id, player_id, x, y, result, zone, quarter) {
+  return db.from('shots').insert({ game_id, player_id, x, y, result, zone, quarter })
+    .select('*, players(id,number,name)').single();
+}
+
+async function del(table, id) { return db.from(table).delete().eq('id', id); }
+
+// ================================================================
+// REALTIME
+// ================================================================
+function subscribeGame(gameId) {
+  if (S.channel) S.channel.unsubscribe();
+  S.channel = db.channel('game-' + gameId)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shots', filter: `game_id=eq.${gameId}` },
+      async () => {
+        const { data } = await q.shots(gameId);
+        S.shots = data || [];
+        drawCanvas();
+        updateLog();
+      })
+    .subscribe();
+}
+
+// ================================================================
+// CANVAS
+// ================================================================
+function loadCourt() {
+  return new Promise(resolve => {
+    if (courtImg) { resolve(); return; }
+    const img = new Image();
+    img.onload  = () => { courtImg = img; resolve(); };
+    img.onerror = () => resolve();
+    img.src = 'court.png';
+  });
+}
+
+function drawCanvas() {
+  const cv = document.getElementById('court-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  if (courtImg) ctx.drawImage(courtImg, 0, 0, cv.width, cv.height);
+  else { ctx.fillStyle = '#1a472a'; ctx.fillRect(0, 0, cv.width, cv.height); }
+
+  const W = cv.width, H = cv.height;
+  const imgW = courtImg ? courtImg.naturalWidth  : W;
+  const imgH = courtImg ? courtImg.naturalHeight : H;
+  const sx = W / imgW, sy = H / imgH;
+
+  for (const s of S.shots) {
+    const cx = s.x * sx, cy = s.y * sy;
+    if (s.result === 'MAKE') {
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#22c55e'; ctx.fill();
+      ctx.strokeStyle = 'white'; ctx.lineWidth = 1; ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx-6, cy-6); ctx.lineTo(cx+6, cy+6);
+      ctx.moveTo(cx+6, cy-6); ctx.lineTo(cx-6, cy+6);
+      ctx.stroke();
+    }
+  }
+
+  if (S.pending) {
+    const cx = S.pending.rx * W, cy = S.pending.ry * H;
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.strokeStyle = 'white'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fill();
+  }
+}
+
+function initCanvas() {
+  const cv = document.getElementById('court-canvas');
+  if (!cv) return;
+
+  let lastTouch = 0;
+
+  function tap(clientX, clientY) {
+    if (!S.game) return;
+    const r = cv.getBoundingClientRect();
+    const rx = (clientX - r.left) / r.width;
+    const ry = (clientY - r.top)  / r.height;
+    S.pending = { rx, ry };
+    S.selResult = null;
+    drawCanvas();
+    showForm();
+  }
+
+  cv.addEventListener('touchstart', e => {
+    e.preventDefault();
+    lastTouch = Date.now();
+    tap(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+
+  cv.addEventListener('click', e => {
+    if (Date.now() - lastTouch < 500) return;
+    tap(e.clientX, e.clientY);
+  });
+}
+
+function showForm() {
+  const f = document.getElementById('shot-form');
+  if (f) f.style.display = 'block';
+  document.querySelectorAll('.result-btn').forEach(b => b.classList.remove('on'));
+}
+
+// ================================================================
+// NAVIGATION
+// ================================================================
+function nav(page) {
+  S.page = page;
+  render();
+}
+
+function renderNav() {
+  const tabs = [
+    { id:'setup',   label:'Setup' },
+    { id:'game',    label:'Game' },
+    { id:'record',  label:'Record' },
+    { id:'summary', label:'Summary' },
+  ];
+  const gameLabel = S.game
+    ? `<span class="nav-game-label"><span class="dot"></span>${S.game.opponent}</span>`
+    : '';
+  return `<nav>
+    ${tabs.map(t => `<button onclick="nav('${t.id}')" class="${S.page===t.id?'active':''}">${t.label}</button>`).join('')}
+    ${gameLabel}
+  </nav>`;
+}
+
+// ================================================================
+// SETUP PAGE
+// ================================================================
+function renderSetup() {
+  const playerSection = S.team ? `
+    <div class="card">
+      <h2>${S.team.name} — 選手登録</h2>
+      <div class="row">
+        <input id="p-num" type="number" placeholder="番号" style="width:80px;margin:0">
+        <input id="p-name" type="text" placeholder="選手名" style="margin:0;flex:1">
+        <button class="btn btn-primary btn-sm" onclick="addPlayer()">追加</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>選手一覧</h2>
+      <div id="player-list">${renderPlayerList()}</div>
+    </div>
+  ` : '';
+
+  return `
+    <h1>Setup</h1>
+    <div class="card">
+      <h2>チーム追加</h2>
+      <div class="row">
+        <input id="t-name" type="text" placeholder="チーム名" style="margin:0;flex:1">
+        <button class="btn btn-primary btn-sm" onclick="addTeam()">追加</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>チーム一覧</h2>
+      <div id="team-list">${renderTeamList()}</div>
+    </div>
+    ${playerSection}
+  `;
+}
+
+function renderTeamList() {
+  if (!S.teams.length) return '<p class="loading">チームがありません</p>';
+  return S.teams.map(t => `
+    <div class="list-item">
+      <span style="font-weight:${S.team?.id===t.id?700:400};color:${S.team?.id===t.id?'#60a5fa':'#f1f5f9'}">${t.name}</span>
+      <div class="row">
+        <button class="btn btn-ghost btn-sm" onclick="selectTeam('${t.id}')">選択</button>
+        <button class="btn btn-danger btn-sm" onclick="removeTeam('${t.id}')">削除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderPlayerList() {
+  if (!S.players.length) return '<p class="loading">選手がいません</p>';
+  return S.players.map(p => `
+    <div class="list-item">
+      <span>#${p.number} ${p.name}</span>
+      <button class="btn btn-danger btn-sm" onclick="removePlayer('${p.id}')">削除</button>
+    </div>
+  `).join('');
+}
+
+async function addTeam() {
+  const el = document.getElementById('t-name');
+  const name = el.value.trim();
+  if (!name) return;
+  const { data, error } = await insertTeam(name);
+  if (error) { alert(error.message); return; }
+  S.teams.push(data);
+  el.value = '';
+  document.getElementById('team-list').innerHTML = renderTeamList();
+}
+
+async function selectTeam(id) {
+  S.team = S.teams.find(t => t.id === id);
+  const [{ data: players }, { data: games }] = await Promise.all([q.players(id), q.games(id)]);
+  S.players = players || [];
+  S.games   = games   || [];
+  render();
+}
+
+async function removeTeam(id) {
+  if (!confirm('このチームを削除しますか？')) return;
+  await del('teams', id);
+  S.teams = S.teams.filter(t => t.id !== id);
+  if (S.team?.id === id) { S.team = null; S.players = []; S.games = []; }
+  render();
+}
+
+async function addPlayer() {
+  if (!S.team) return;
+  const num  = parseInt(document.getElementById('p-num').value);
+  const name = document.getElementById('p-name').value.trim();
+  if (!name || isNaN(num)) return;
+  const { data, error } = await insertPlayer(S.team.id, num, name);
+  if (error) { alert(error.message); return; }
+  S.players.push(data);
+  S.players.sort((a, b) => a.number - b.number);
+  document.getElementById('p-num').value  = '';
+  document.getElementById('p-name').value = '';
+  document.getElementById('player-list').innerHTML = renderPlayerList();
+}
+
+async function removePlayer(id) {
+  await del('players', id);
+  S.players = S.players.filter(p => p.id !== id);
+  document.getElementById('player-list').innerHTML = renderPlayerList();
+}
+
+// ================================================================
+// GAME PAGE
+// ================================================================
+function renderGame() {
+  if (!S.team) return `
+    <h1>Game</h1>
+    <div class="alert">まずSetupでチームを選択してください。</div>
+  `;
+
+  const today = new Date().toISOString().split('T')[0];
+  return `
+    <h1>Game — ${S.team.name}</h1>
+    <div class="card">
+      <h2>新しい試合</h2>
+      <input id="g-date" type="date" value="${today}">
+      <input id="g-opp" type="text" placeholder="対戦相手">
+      <button class="btn btn-primary btn-full" onclick="addGame()">試合を作成</button>
+    </div>
+    <div class="card">
+      <h2>試合一覧</h2>
+      <div id="game-list">${renderGameList()}</div>
+    </div>
+  `;
+}
+
+function renderGameList() {
+  if (!S.games.length) return '<p class="loading">試合がありません</p>';
+  return S.games.map(g => `
+    <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:8px">
+      <div class="row-between" style="width:100%">
+        <span style="font-weight:600">${g.date} <span style="color:#94a3b8">vs</span> ${g.opponent}</span>
+        <div class="row">
+          <button class="btn btn-success btn-sm" onclick="selectGame('${g.id}')">記録開始</button>
+          <button class="btn btn-danger btn-sm" onclick="removeGame('${g.id}')">削除</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function addGame() {
+  if (!S.team) return;
+  const date = document.getElementById('g-date').value;
+  const opp  = document.getElementById('g-opp').value.trim();
+  if (!date || !opp) { alert('日付と対戦相手を入力してください'); return; }
+  const { data, error } = await insertGame(S.team.id, date, opp);
+  if (error) { alert(error.message); return; }
+  S.games.unshift(data);
+  document.getElementById('g-opp').value = '';
+  document.getElementById('game-list').innerHTML = renderGameList();
+}
+
+async function selectGame(id) {
+  S.game = S.games.find(g => g.id === id);
+  S.pending = null; S.selResult = null;
+  const { data } = await q.shots(id);
+  S.shots = data || [];
+  subscribeGame(id);
+  nav('record');
+}
+
+async function removeGame(id) {
+  if (!confirm('この試合を削除しますか？')) return;
+  await del('games', id);
+  S.games = S.games.filter(g => g.id !== id);
+  if (S.game?.id === id) S.game = null;
+  document.getElementById('game-list').innerHTML = renderGameList();
+}
+
+// ================================================================
+// RECORD PAGE
+// ================================================================
+function renderRecord() {
+  if (!S.game) return `
+    <h1>Record</h1>
+    <div class="alert">Gameページで試合を選択してください。</div>
+  `;
+
+  const g = S.game;
+  const playerOptions = S.players.map(p =>
+    `<option value="${p.id}">#${p.number} ${p.name}</option>`
+  ).join('');
+
+  const qBtns = [1,2,3,4].map(n =>
+    `<button class="q-btn${n===S.selQuarter?' on':''}" onclick="setQ(${n})">Q${n}</button>`
+  ).join('');
+
+  return `
+    <div class="row-between" style="margin-bottom:12px">
+      <h1 style="font-size:15px">${g.date} vs ${g.opponent}</h1>
+      <span class="nav-game-label"><span class="dot"></span>同期中</span>
+    </div>
+
+    <canvas id="court-canvas" width="360" height="480"
+      style="width:100%;border-radius:8px;cursor:crosshair;touch-action:none;display:block;margin:0 auto">
+    </canvas>
+
+    <div id="shot-form" class="card" style="display:${S.pending?'block':'none'};margin-top:10px">
+      <select id="sel-player" style="margin-bottom:10px">
+        <option value="">選手を選択</option>
+        ${playerOptions}
+      </select>
+      <div class="q-row">${qBtns}</div>
+      <div class="result-grid">
+        <button class="result-btn make${S.selResult==='MAKE'?' on':''}" onclick="setResult('MAKE')">成功</button>
+        <button class="result-btn miss${S.selResult==='MISS'?' on':''}" onclick="setResult('MISS')">失敗</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-success" style="flex:1" onclick="confirmShot()">確定</button>
+        <button class="btn btn-ghost"   style="flex:1" onclick="cancelShot()">キャンセル</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:10px">
+      <div class="row-between" style="margin-bottom:8px">
+        <h2 style="margin:0">記録 <span id="shot-count">${S.shots.length}</span>件</h2>
+      </div>
+      <div id="shot-log">${buildLog()}</div>
+    </div>
+  `;
+}
+
+function setQ(n) {
+  S.selQuarter = n;
+  document.querySelectorAll('.q-btn').forEach((b, i) => {
+    b.className = 'q-btn' + (i + 1 === n ? ' on' : '');
+  });
+}
+
+function setResult(r) {
+  S.selResult = r;
+  document.querySelectorAll('.result-btn').forEach(b => {
+    b.classList.toggle('on',
+      (r === 'MAKE' && b.classList.contains('make')) ||
+      (r === 'MISS' && b.classList.contains('miss'))
+    );
+  });
+}
+
+async function confirmShot() {
+  if (!S.pending) return;
+  const pid = document.getElementById('sel-player').value;
+  if (!pid)           { alert('選手を選択してください');     return; }
+  if (!S.selResult)   { alert('成功/失敗を選択してください'); return; }
+
+  const { rx, ry } = S.pending;
+  const zone = classifyPoint(rx, ry);
+  const imgW = courtImg ? courtImg.naturalWidth  : 360;
+  const imgH = courtImg ? courtImg.naturalHeight : 480;
+
+  const { data, error } = await insertShot(
+    S.game.id, pid,
+    rx * imgW, ry * imgH,
+    S.selResult, zone, S.selQuarter
+  );
+  if (error) { alert(error.message); return; }
+
+  S.shots.push(data);
+  S.pending = null; S.selResult = null;
+  document.getElementById('shot-form').style.display = 'none';
+  drawCanvas();
+  updateLog();
+}
+
+function cancelShot() {
+  S.pending = null; S.selResult = null;
+  const f = document.getElementById('shot-form');
+  if (f) f.style.display = 'none';
+  drawCanvas();
+}
+
+async function removeShot(id) {
+  await del('shots', id);
+  S.shots = S.shots.filter(s => s.id !== id);
+  drawCanvas();
+  updateLog();
+}
+
+function buildLog() {
+  if (!S.shots.length) return '<p class="loading">まだ記録がありません</p>';
+
+  const byPlayer = {};
+  for (const s of S.shots) {
+    if (!byPlayer[s.player_id]) byPlayer[s.player_id] = { p: s.players, shots: [] };
+    byPlayer[s.player_id].shots.push(s);
+  }
+
+  return Object.values(byPlayer).map(({ p, shots }) => `
+    <details open>
+      <summary>#${p.number} ${p.name}（${shots.length}件）</summary>
+      <div style="padding:4px 0 4px 8px">
+        ${[...shots].reverse().map(s => `
+          <div class="log-item">
+            <span>Q${s.quarter} ${s.zone} <span class="badge badge-${s.result==='MAKE'?'make':'miss'}">${s.result==='MAKE'?'成功':'失敗'}</span></span>
+            <button class="btn btn-danger btn-sm" onclick="removeShot('${s.id}')">削除</button>
+          </div>
+        `).join('')}
+      </div>
+    </details>
+  `).join('');
+}
+
+function updateLog() {
+  const el = document.getElementById('shot-log');
+  const ct = document.getElementById('shot-count');
+  if (el) el.innerHTML = buildLog();
+  if (ct) ct.textContent = S.shots.length;
+}
+
+// ================================================================
+// SUMMARY PAGE
+// ================================================================
+function renderSummary() {
+  if (!S.game) return `
+    <h1>Summary</h1>
+    <div class="alert">Gameページで試合を選択してください。</div>
+  `;
+  if (!S.shots.length) return `
+    <h1>Summary</h1>
+    <div class="alert">まだシュートが記録されていません。</div>
+  `;
+
+  const g = S.game;
+  const playerOpts = [...new Map(S.shots.map(s => [s.player_id, s.players])).values()]
+    .map(p => `<option value="${p.id}">#${p.number} ${p.name}</option>`).join('');
+
+  return `
+    <h1 style="font-size:15px">${g.date} vs ${g.opponent}</h1>
+    <div class="card">
+      <h2>フィルタ</h2>
+      <div class="row" style="flex-wrap:wrap">
+        <select id="f-player" onchange="updateSummary()" style="margin:0;flex:1;min-width:140px">
+          <option value="">全選手</option>
+          ${playerOpts}
+        </select>
+        <select id="f-quarter" onchange="updateSummary()" style="margin:0;width:100px">
+          <option value="">全Q</option>
+          ${[1,2,3,4].map(n=>`<option value="${n}">Q${n}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div id="summary-body"></div>
+  `;
+}
+
+function filteredShots() {
+  const fp = document.getElementById('f-player')?.value;
+  const fq = document.getElementById('f-quarter')?.value;
+  return S.shots.filter(s =>
+    (!fp || s.player_id === fp) &&
+    (!fq || s.quarter === parseInt(fq))
+  );
+}
+
+function updateSummary() {
+  const el = document.getElementById('summary-body');
+  if (!el) return;
+
+  const shots = filteredShots();
+  if (!shots.length) { el.innerHTML = '<div class="alert">該当するデータがありません</div>'; return; }
+
+  // Zone stats
+  const zs = {};
+  for (const s of shots) {
+    if (!zs[s.zone]) zs[s.zone] = { a: 0, m: 0 };
+    zs[s.zone].a++;
+    if (s.result === 'MAKE') zs[s.zone].m++;
+  }
+  const zRows = Object.entries(zs)
+    .sort((a,b) => b[1].a - a[1].a)
+    .map(([z, v]) => `<tr><td>${z}</td><td>${v.a}</td><td>${v.m}</td><td>${(v.m/v.a*100).toFixed(1)}%</td></tr>`)
+    .join('');
+
+  // Player stats
+  const ps = {};
+  for (const s of shots) {
+    if (!ps[s.player_id]) ps[s.player_id] = { p: s.players, a: 0, m: 0 };
+    ps[s.player_id].a++;
+    if (s.result === 'MAKE') ps[s.player_id].m++;
+  }
+  const pRows = Object.values(ps)
+    .sort((a,b) => b.a - a.a)
+    .map(v => `<tr><td>#${v.p.number} ${v.p.name}</td><td>${v.a}</td><td>${v.m}</td><td>${(v.m/v.a*100).toFixed(1)}%</td></tr>`)
+    .join('');
+
+  el.innerHTML = `
+    <div class="card">
+      <h2>ゾーン別</h2>
+      <table>
+        <thead><tr><th>Zone</th><th>試投</th><th>成功</th><th>FG%</th></tr></thead>
+        <tbody>${zRows}</tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>選手別</h2>
+      <table>
+        <thead><tr><th>選手</th><th>試投</th><th>成功</th><th>FG%</th></tr></thead>
+        <tbody>${pRows}</tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>シューティングチャート</h2>
+      <canvas id="chart-cv" width="360" height="480"
+        style="width:100%;max-width:360px;border-radius:8px;display:block;margin:0 auto"></canvas>
+    </div>
+    <button class="btn btn-ghost btn-full" style="margin-top:8px" onclick="exportCSV()">CSVエクスポート</button>
+  `;
+
+  drawChart(shots);
+}
+
+function drawChart(shots) {
+  const cv = document.getElementById('chart-cv');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (courtImg) ctx.drawImage(courtImg, 0, 0, cv.width, cv.height);
+
+  const imgW = courtImg ? courtImg.naturalWidth  : cv.width;
+  const imgH = courtImg ? courtImg.naturalHeight : cv.height;
+  const sx = cv.width / imgW, sy = cv.height / imgH;
+
+  for (const s of shots) {
+    const cx = s.x * sx, cy = s.y * sy;
+    if (s.result === 'MAKE') {
+      ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(34,197,94,.8)'; ctx.fill();
+      ctx.strokeStyle = 'white'; ctx.lineWidth = 1; ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx-6, cy-6); ctx.lineTo(cx+6, cy+6);
+      ctx.moveTo(cx+6, cy-6); ctx.lineTo(cx-6, cy+6);
+      ctx.stroke();
+    }
+  }
+}
+
+function exportCSV() {
+  const shots = filteredShots();
+  const g = S.game;
+  const rows = [['date','opponent','player_number','player_name','quarter','zone','result','x','y']];
+  for (const s of shots)
+    rows.push([g.date, g.opponent, s.players.number, s.players.name, s.quarter, s.zone, s.result,
+               s.x.toFixed(1), s.y.toFixed(1)]);
+  const csv  = rows.map(r => r.join(',')).join('\n');
+  const a    = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+    download: `shots_${g.date}_vs_${g.opponent}.csv`,
+  });
+  a.click();
+}
+
+// ================================================================
+// RENDER
+// ================================================================
+const pages = {
+  setup:   renderSetup,
+  game:    renderGame,
+  record:  renderRecord,
+  summary: renderSummary,
+};
+
+async function render() {
+  const app = document.getElementById('app');
+  app.innerHTML = renderNav() + '<main id="main"></main>';
+  document.getElementById('main').innerHTML = pages[S.page]();
+
+  if (S.page === 'record') {
+    await loadCourt();
+    initCanvas();
+    drawCanvas();
+  }
+  if (S.page === 'summary') {
+    await loadCourt();
+    updateSummary();
+  }
+}
+
+// ================================================================
+// INIT
+// ================================================================
+async function init() {
+  await loadCourt();
+  const { data } = await q.teams();
+  S.teams = data || [];
+  render();
+}
+
+init();
+</script>
+</body>
+</html>

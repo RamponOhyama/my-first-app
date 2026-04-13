@@ -1,62 +1,70 @@
 """Reusable Streamlit UI components."""
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List
+from pathlib import Path
+from typing import Optional
 
-import pandas as pd
+from PIL import Image, ImageDraw
 import streamlit as st
+from streamlit_image_coordinates import streamlit_image_coordinates
 
 
-FILTER_ORDER = ("player", "period", "zone", "result")
+CANVAS_WIDTH = 400
 
 
-def sidebar_filters(df: pd.DataFrame) -> Dict[str, List[Any]]:
-    """Render sidebar filters and return selected values for each column."""
+def shot_canvas(
+    shots: list[dict] | None = None,
+    pending: dict | None = None,
+    image_path: str = "court.png",
+) -> Optional[dict]:
+    """Render court with recorded shots and pending tap marker; return new tap or None.
 
-    filters: Dict[str, List[Any]] = {}
-    if df.empty:
-        st.sidebar.info("データを読み込むとフィルタが利用できます。")
-        return filters
+    Parameters
+    ----------
+    shots:
+        Confirmed shots to overlay (green = MAKE, red = MISS).
+    pending:
+        Unconfirmed tap position to show as a white open circle.
+    image_path:
+        Path to the court background image.
+    """
 
-    st.sidebar.header("フィルタ")
-    for column in FILTER_ORDER:
-        if column not in df.columns:
-            continue
-        options = sorted(df[column].dropna().unique().tolist())
-        if not options:
-            continue
-        default = options
-        label = column.capitalize()
-        filters[column] = st.sidebar.multiselect(label, options, default=default)
+    path = Path(image_path)
+    if not path.exists():
+        st.error("court.png が見つかりません。")
+        return None
 
-    return filters
+    court = Image.open(path).convert("RGB")
+    orig_w, orig_h = court.size
+    scale = CANVAS_WIDTH / orig_w
+    display_w = CANVAS_WIDTH
+    display_h = int(orig_h * scale)
 
+    display_img = court.resize((display_w, display_h))
+    draw = ImageDraw.Draw(display_img)
 
-def render_manual_counter(
-    zone_name: str,
-    counts: Dict[str, int],
-    on_make: Callable[[], None],
-    on_miss: Callable[[], None],
-) -> None:
-    """Display a manual tally card with counters and increment buttons."""
+    # Overlay confirmed shots
+    if shots:
+        for shot in shots:
+            cx = int(shot["x"] * scale)
+            cy = int(shot["y"] * scale)
+            r = 5
+            color = (34, 197, 94) if shot["result"] == "MAKE" else (239, 68, 68)
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color, outline="white")
 
-    make_value = counts.get("make", 0)
-    miss_value = counts.get("miss", 0)
+    # Overlay pending tap as white open circle
+    if pending:
+        cx = int(pending["x"] * scale)
+        cy = int(pending["y"] * scale)
+        r = 8
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline="white", width=2)
 
-    with st.container():
-        st.markdown(f"#### {zone_name}")
-        col_make, col_miss = st.columns(2)
-        col_make.metric("成功", make_value)
-        col_miss.metric("失敗", miss_value)
+    coords = streamlit_image_coordinates(display_img, key="shot_canvas")
 
-        btn_col_make, btn_col_miss = st.columns(2)
-        btn_col_make.button(
-            "成功（+1）",
-            key=f"{zone_name}_make_button",
-            on_click=on_make,
-        )
-        btn_col_miss.button(
-            "失敗（+1）",
-            key=f"{zone_name}_miss_button",
-            on_click=on_miss,
-        )
+    if coords is not None:
+        return {
+            "x": coords["x"] / scale,
+            "y": coords["y"] / scale,
+        }
+
+    return None
