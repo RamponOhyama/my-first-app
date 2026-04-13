@@ -90,14 +90,8 @@ def page_roster() -> None:
 # Record page
 # ---------------------------------------------------------------------------
 
-def page_record() -> None:
-    st.subheader("Record: シュート記録")
-
-    roster = st.session_state["roster"]
-    if not roster:
-        st.warning("先に Roster ページで選手を登録してください。")
-        return
-
+@st.fragment
+def _record_fragment(roster: list) -> None:
     col_court, col_form = st.columns([2, 1])
 
     with col_court:
@@ -109,7 +103,7 @@ def page_record() -> None:
 
     if tap is not None:
         st.session_state["pending"] = {"x": tap["x"], "y": tap["y"]}
-        st.rerun()
+        st.rerun(scope="fragment")
 
     with col_form:
         pending = st.session_state["pending"]
@@ -142,11 +136,11 @@ def page_record() -> None:
                     }
                 )
                 st.session_state["pending"] = None
-                st.rerun()
+                st.rerun(scope="fragment")
 
             if col_cancel.button("キャンセル"):
                 st.session_state["pending"] = None
-                st.rerun()
+                st.rerun(scope="fragment")
 
         st.divider()
 
@@ -168,7 +162,18 @@ def page_record() -> None:
                     col_info.write(f"{shot['zone']} / {result_jp}")
                     if col_del.button("削除", key=f"del_shot_{idx}"):
                         st.session_state["shots"].pop(idx)
-                        st.rerun()
+                        st.rerun(scope="fragment")
+
+
+def page_record() -> None:
+    st.subheader("Record: シュート記録")
+
+    roster = st.session_state["roster"]
+    if not roster:
+        st.warning("先に Roster ページで選手を登録してください。")
+        return
+
+    _record_fragment(roster)
 
 
 # ---------------------------------------------------------------------------
